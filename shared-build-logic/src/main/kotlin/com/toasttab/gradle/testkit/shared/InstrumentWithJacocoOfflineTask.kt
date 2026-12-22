@@ -17,12 +17,11 @@ package com.toasttab.gradle.testkit.shared
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
-import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import org.gradle.workers.WorkAction
 import org.gradle.workers.WorkParameters
@@ -39,8 +38,14 @@ abstract class InstrumentWithJacocoOfflineTask : DefaultTask() {
     @get:Classpath
     abstract val jar: RegularFileProperty
 
-    @get:OutputDirectory
-    abstract val dir: DirectoryProperty
+    /**
+     * The instrumented jar. This is declared as an output file rather than as a file inside an output directory,
+     * because [jar] is fingerprinted by its contents only. If the name of the output were derived from the name
+     * of the input at execution time, a change that only renames the jar, such as a version bump, would leave
+     * the task up-to-date, or restore it from the build cache, with the output still under its old name.
+     */
+    @get:OutputFile
+    abstract val instrumentedJar: RegularFileProperty
 
     @get:Inject
     abstract val workerExecutor: WorkerExecutor
@@ -51,19 +56,19 @@ abstract class InstrumentWithJacocoOfflineTask : DefaultTask() {
             classpath.from(this@InstrumentWithJacocoOfflineTask.classpath)
         }.submit(InstrumentAction::class.java) {
             inputJar.set(jar)
-            outputDir.set(dir)
+            outputJar.set(instrumentedJar)
         }
     }
 
     interface InstrumentParameters : WorkParameters {
         val inputJar: RegularFileProperty
-        val outputDir: DirectoryProperty
+        val outputJar: RegularFileProperty
     }
 
     abstract class InstrumentAction : WorkAction<InstrumentParameters> {
         override fun execute() {
             val inputJar = parameters.inputJar.get().asFile
-            val outputJar = parameters.outputDir.get().file(inputJar.name).asFile
+            val outputJar = parameters.outputJar.get().asFile
 
             outputJar.parentFile.mkdirs()
 
