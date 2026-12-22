@@ -122,9 +122,15 @@ private fun Project.configureIntegrationPublishingForDependency(project: Project
 
             classpath.from(coverage.configuration)
 
-            jar.set(project.tasks.named<Jar>("jar").flatMap { it.archiveFile })
+            val jarTask = project.tasks.named<Jar>("jar")
 
-            dir.set(project.layout.buildDirectory.dir("instrumented"))
+            jar.set(jarTask.flatMap { it.archiveFile })
+
+            instrumentedJar.set(
+                project.layout.buildDirectory.dir("instrumented").zip(jarTask.flatMap { it.archiveFileName }) { dir, name ->
+                    dir.file(name)
+                }
+            )
         }
     }
 
@@ -152,9 +158,7 @@ private fun Project.configureIntegrationPublishingForDependency(project: Project
 
                     artifacts.clear()
 
-                    artifact(project.layout.buildDirectory.file("instrumented/${project.name}-${project.version}.jar")) {
-                        builtBy(project.tasks.named("instrument"))
-                    }
+                    artifact(project.tasks.named<InstrumentWithJacocoOfflineTask>("instrument").flatMap { it.instrumentedJar })
                 }
             }
         }

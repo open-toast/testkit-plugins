@@ -15,15 +15,20 @@
 
 package com.toasttab.gradle.testkit
 
+import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import strikt.api.expectThat
 import strikt.assertions.isEqualTo
+import strikt.assertions.isTrue
 import java.nio.file.Path
 import java.util.Properties
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.copyToRecursively
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.exists
 import kotlin.io.path.inputStream
 
 class TestkitPluginIntegrationTest {
@@ -49,5 +54,48 @@ class TestkitPluginIntegrationTest {
 
         expectThat(props.getProperty("VALUE")).isEqualTo("world!")
         expectThat(props.getProperty("VERSION")).isEqualTo("1.0")
+    }
+
+    private fun publishIntegrationArtifacts(
+        projectDir: Path,
+        version: String
+    ): BuildResult =
+        GradleRunner
+            .create()
+            .withProjectDir(projectDir.toFile())
+            .withPluginClasspath()
+            .withArguments(
+                "publishTestkitIntegrationPublicationToTestkitIntegrationForRepository",
+                "-PprojectVersion=$version",
+                "--build-cache",
+                "--stacktrace"
+            ).build()
+
+    private fun publishedJar(
+        projectDir: Path,
+        version: String
+    ) = projectDir.resolve("build/testkit-integration-repo/com/toasttab/testkit/test/test/$version/test-$version.jar")
+
+    @OptIn(ExperimentalPathApi::class)
+    @Test
+    fun `instrumented jar is published after the project version changes`() {
+        Path.of(System.getProperty("test-projects")).copyToRecursively(target = dir, followLinks = false, overwrite = false)
+
+        val projectDir = dir.resolve("TestkitPluginIntegrationTest/version change")
+
+        publishIntegrationArtifacts(projectDir, "1.0")
+        expectThat(publishedJar(projectDir, "1.0").exists()).isTrue()
+
+        // the classes are the same, so the instrumentation inputs do not change, only the name of the jar does
+        publishIntegrationArtifacts(projectDir, "2.0")
+        expectThat(publishedJar(projectDir, "2.0").exists()).isTrue()
+
+        // with a clean build directory, the instrumented jar comes from the build cache,
+        // where it was stored by the build of a different version
+        projectDir.resolve("build").deleteRecursively()
+
+        val result = publishIntegrationArtifacts(projectDir, "3.0")
+        expectThat(result.task(":instrument")?.outcome).isEqualTo(TaskOutcome.FROM_CACHE)
+        expectThat(publishedJar(projectDir, "3.0").exists()).isTrue()
     }
 }
