@@ -30,6 +30,12 @@ tasks {
     test {
         systemProperty("testkit-plugin-version", "$version")
         systemProperty("testkit-integration-repo", layout.buildDirectory.dir("testkit-integration-repo").get().asFile.path)
+
+        // CoverageAcrossTestClassesIntegrationTest launches the fixture test classes itself
+        exclude("**/fixtures/**")
+        systemProperty("testkit-projects", layout.projectDirectory.dir("src/test/projects").asFile.path)
+        systemProperty("testkit-coverage-output", layout.buildDirectory.file("tmp/fixture-testkit.exec").get().asFile.path)
+        inputs.dir(layout.projectDirectory.dir("src/test/projects")).withPropertyName("test-projects").withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }
 
@@ -43,6 +49,7 @@ tasks.withType<PublishTask> {
 dependencies {
     implementation(gradleApi())
     testImplementation(libs.junit)
+    testImplementation(libs.junit.runtime)
     testImplementation(libs.strikt.core)
     testImplementation(projects.junit5)
     testImplementation(gradleTestKit())

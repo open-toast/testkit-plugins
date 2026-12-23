@@ -75,7 +75,15 @@ class TestProjectExtension :
         val coverage = CoverageSettings.settings
 
         if (coverage != null) {
-            context.getStore(NAMESPACE).put(COVERAGE_RECORDER, CoverageRecorder(coverage))
+            // TestKit reuses Gradle daemons across test classes, and a daemon's jacoco runtime connects
+            // to the recorder only once, so all test classes must share one recorder; a recorder
+            // scoped to a single test class would stop receiving coverage data from the daemons which
+            // were started by the test classes that ran before it.
+            context.root.getStore(NAMESPACE).getOrComputeIfAbsent(
+                COVERAGE_RECORDER,
+                { CoverageRecorder(coverage) },
+                CoverageRecorder::class.java
+            )
         }
     }
 
